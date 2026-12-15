@@ -1,0 +1,5 @@
+.DS_Store
+# originali pesanti (HEIC/brand): non servono al sito pubblicato
+/img/
+/img brand/
+/.claude/
