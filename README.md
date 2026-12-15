@@ -41,6 +41,15 @@ CNAME                      dominio per GitHub Pages
 
 Le cartelle `img/` e `img brand/` contengono gli originali (HEIC, ecc.) e sono escluse da git tramite `.gitignore`.
 
+In `index.html` gli indirizzi di `style.css` e `main.js` finiscono con `?v=…` (un'impronta del contenuto):
+se si modifica uno dei due file va cambiato anche quel valore, altrimenti i browser (Safari in particolare)
+possono tenere in cache la versione vecchia insieme alla pagina nuova. Per esempio:
+
+```bash
+md5 -q assets/js/main.js | cut -c1-8
+```
+
+
 ## Colori
 
 | | |

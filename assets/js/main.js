@@ -361,11 +361,7 @@
   };
 
   // animazioni legate allo scorrimento gestite dal browser? (?nosda per provare la versione JS)
-  // Safari/WebKit (e ogni browser su iPhone) per ora usa la versione JS.
-  const UA = navigator.userAgent;
-  const WEBKIT = /iP(hone|ad|od)/.test(UA) || (/AppleWebKit/.test(UA) && !/Chrome\/|Chromium|Edg\//.test(UA)) ||
-    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-  const SDA = !!hero && !reduceMotion && !WEBKIT && !/[?&]nosda\b/.test(location.search) && !!(window.CSS && CSS.supports &&
+  const SDA = !!hero && !reduceMotion && !/[?&]nosda\b/.test(location.search) && !!(window.CSS && CSS.supports &&
     CSS.supports("animation-timeline: --a") &&
     CSS.supports("view-timeline: --a block") &&
     CSS.supports("animation-range: contain 0% contain 82%") &&
