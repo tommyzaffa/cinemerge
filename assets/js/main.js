@@ -330,8 +330,12 @@
      Il "film" parte a schermo intero e, scorrendo, finisce proiettato
      sullo schermo vero della sala. Lo schermo è mappato con una
      prospettiva (matrix3d) sui 4 angoli misurati nella foto.
-     Si muovono solo transform e opacity: niente clip-path, maschere
-     o filtri ricalcolati, così resta fluido anche su telefono.
+
+     Dove il browser lo permette (Chrome/Android, Safari 26+, Firefox 159+)
+     l'animazione è una "scroll-driven animation" CSS: i fotogrammi chiave
+     vengono calcolati qui una volta sola e poi il browser la lega allo
+     scorrimento sul thread grafico, senza JavaScript ad ogni frame.
+     Altrove la stessa animazione è applicata da JS (requestAnimationFrame).
      --------------------------------------------------------- */
   const hero = $("[data-hero]");
   const H = hero && {
@@ -343,17 +347,27 @@
     shade: $("[data-hero-shade]"),
     screen: $("[data-hero-screen]"),
     clip: $("[data-hero-clip]"),
-    view: $("[data-hero-view]"),
     inner: $("[data-hero-inner]"),
     fx: $("[data-hero-fx]"),
+    spotWrap: $("[data-hero-spotwrap]"),
     spot: $("[data-spot]"),
     spotImg: $("[data-spot-img]"),
     tag: $("[data-hero-tag]"),
     hud: $("[data-hero-hud]"),
+    caption: $("[data-hero-caption]"),
     logo: $(".film__logo"),
     claimWords: [],
     facts: $$(".hero__facts li")
   };
+
+  // animazioni legate allo scorrimento gestite dal browser? (?nosda per provare la versione JS)
+  const SDA = !!hero && !reduceMotion && !/[?&]nosda\b/.test(location.search) && !!(window.CSS && CSS.supports &&
+    CSS.supports("animation-timeline: --a") &&
+    CSS.supports("view-timeline: --a block") &&
+    CSS.supports("animation-range: contain 0% contain 82%") &&
+    CSS.supports("animation-duration: auto") &&
+    CSS.supports("view-timeline-inset: 0px"));
+  if (SDA) root.classList.add("sda");
 
   // angoli dell'immagine proiettata nella foto (frazioni della foto 4:3): tl, tr, br, bl
   const QUAD = [[0.2911, 0.3195], [0.5781, 0.3341], [0.5781, 0.5412], [0.2914, 0.5426]];
@@ -363,7 +377,23 @@
   const INSET = { x: 0.2914, y: 0.3341, w: 0.5781 - 0.2914, h: 0.5412 - 0.3341 };
   const PHOTO_RATIO = 4 / 3;
   const SPOT_RATIO = 1800 / 1350;
-  const L = { ok: false };
+  const GRAIN = 220;
+  const L = { ok: false, p: -1 };
+
+  const n3 = (v) => Math.round(v * 1000) / 1000;
+  const n5 = (v) => Math.round(v * 1e5) / 1e5;
+  const n7 = (v) => +v.toPrecision(7);
+
+  // parole del claim
+  if (hero) {
+    const claim = $(".hero__claim", hero);
+    claim.innerHTML = claim.innerHTML.replace(/(<span>.*?<\/span>)|([^\s<>]+)/g, (m, span, word) =>
+      span ? span.replace(/<span>(.*?)<\/span>/, (_, t) => `<span>${t.split(" ").map((w) => `<i class="w">${w}</i>`).join(" ")}</span>`) : `<i class="w">${word}</i>`
+    );
+    H.claimWords = $$(".w", claim);
+    H.claimWords.forEach((el, i) => { el.dataset.w = i; el.dataset.sd = ""; });
+    H.facts.forEach((el, i) => { el.dataset.f = i; el.dataset.sd = ""; });
+  }
 
   function heroLayout() {
     if (!hero) return;
@@ -398,21 +428,28 @@
     px(H.screen, R.w, R.h);
     px(H.fx, R.w, R.h);
     px(H.clip, I.w, I.h);
-    px(H.view, vw, vh);
     px(H.inner, vw, vh);
 
-    // luce del cursore: cerchio che rivela le poltrone
+    // grana e luce del cursore vivono "dentro il film": misure nello spazio
+    // del ritaglio, che a inizio scorrimento è ingrandito di S0
     const D = Math.round(Math.max(200, Math.min(vw, vh) * (finePointer ? 0.62 : 0.7)));
-    px(H.spot, D, D);
     const sc = Math.max(vw / SPOT_RATIO, vh);
     const sw = sc * SPOT_RATIO, sh = sc;
-    px(H.spotImg, sw, sh);
+    // dalla vista (a scorrimento zero) alle coordinate del ritaglio
+    const toClipX = (v) => O.x + (v - O.x) / S0 - I.x;
+    const toClipY = (v) => O.y + (v - O.y) / S0 - I.y;
+    px(H.spot, D / S0, D / S0);
+    px(H.spotImg, sw / S0, sh / S0);
+    H.clip.style.setProperty("--grain", n3(GRAIN / S0) + "px");
 
     Object.assign(L, {
       ok: true, vw, vh, iw, ih, ox, oy, R, O, I, Q, RQ, S0, D,
-      six: (vw - sw) / 2, siy: (vh - sh) / 2,
+      Dl: D / S0,
+      imgX: toClipX((vw - sw) / 2), imgY: toClipY((vh - sh) / 2),
+      toClipX, toClipY,
       gx: O.x - gw / 2, gy: O.y - gh / 2,
       logoW: H.logo.offsetWidth || vw * 0.9,
+      logoH: H.logo.offsetHeight || vw * 0.1,
       top: hero.offsetTop,
       dist: Math.max(1, hero.offsetHeight - vh)
     });
@@ -422,10 +459,14 @@
     L.dustScale = finePointer ? dpr * 0.5 : 0.6;
     H.dust.width = Math.round(iw * L.dustScale);
     H.dust.height = Math.round(ih * L.dustScale);
+    // su telefono la polvere è un fotogramma fisso: niente ridisegno continuo
+    if (!finePointer) drawDust(0, true);
+
+    heroCSS();
   }
 
-  // omografia: rettangolo w×h -> quadrilatero (tl, tr, br, bl), come matrix3d CSS
-  function quadMatrix(w, h, q) {
+  // omografia: rettangolo w×h -> quadrilatero (tl, tr, br, bl)
+  function quadCoef(q) {
     const [[x0, y0], [x1, y1], [x2, y2], [x3, y3]] = q;
     const dx1 = x1 - x2, dx2 = x3 - x2, dx3 = x0 - x1 + x2 - x3;
     const dy1 = y1 - y2, dy2 = y3 - y2, dy3 = y0 - y1 + y2 - y3;
@@ -433,93 +474,225 @@
     const tiny = (v) => (Math.abs(v) < 1e-9 ? 0 : v); // resta 2D quando non c'è prospettiva
     const g = den ? tiny((dx3 * dy2 - dx2 * dy3) / den) : 0;
     const k = den ? tiny((dx1 * dy3 - dx3 * dy1) / den) : 0;
-    const a = x1 - x0 + g * x1, b = x3 - x0 + k * x3;
-    const d = y1 - y0 + g * y1, e = y3 - y0 + k * y3;
-    return `matrix3d(${a / w},${d / w},0,${g / w},${b / h},${e / h},0,${k / h},0,0,1,0,${x0},${y0},0,1)`;
+    return { g, k, x0, y0, a: x1 - x0 + g * x1, b: x3 - x0 + k * x3, d: y1 - y0 + g * y1, e: y3 - y0 + k * y3 };
+  }
+  // come matrix3d CSS (per il telo e la luce)
+  function quadMatrix(w, h, q) {
+    const { a, b, d, e, g, k, x0, y0 } = quadCoef(q);
+    return `matrix3d(${n7(a / w)},${n7(d / w)},0,${n7(g / w)},${n7(b / h)},${n7(e / h)},0,${n7(k / h)},0,0,1,0,${n7(x0)},${n7(y0)},0,1)`;
+  }
+  // la stessa omografia resa piana (affine) sull'area del logo, ai minimi quadrati.
+  // Su un livello con prospettiva il browser lascia righe sottili tra i
+  // "tasselli" in cui lo disegna; così il logo resta pulito e segue
+  // comunque l'inclinazione dello schermo (scarto di 1-2 px ai bordi).
+  function quadAffine(w, h, q, u, v, bw, bh) {
+    const { a, b, d, e, g, k, x0, y0 } = quadCoef(q);
+    const Hq = (uu, vv) => {
+      const U = uu / w, V = vv / h, W = g * U + k * V + 1;
+      return [(a * U + b * V + x0) / W, (d * U + e * V + y0) / W];
+    };
+    // griglia simmetrica attorno a (u, v): le medie cadono in (u, v)
+    const pts = [];
+    for (let i = -3; i <= 3; i++) for (let j = -1; j <= 1; j++) {
+      const uu = u + (bw / 6) * i, vv = v + (bh / 2) * j;
+      pts.push([uu - u, vv - v, Hq(uu, vv)]);
+    }
+    const m = (f) => pts.reduce((acc, p) => acc + f(p), 0) / pts.length;
+    const mx = m((p) => p[2][0]), my = m((p) => p[2][1]);
+    const Suu = m((p) => p[0] * p[0]), Svv = m((p) => p[1] * p[1]) || 1;
+    const xu = m((p) => p[0] * (p[2][0] - mx)) / Suu, xv = m((p) => p[1] * (p[2][0] - mx)) / Svv;
+    const yu = m((p) => p[0] * (p[2][1] - my)) / Suu, yv = m((p) => p[1] * (p[2][1] - my)) / Svv;
+    return `matrix(${n7(xu)},${n7(yu)},${n7(xv)},${n7(yv)},${n7(mx - xu * u - xv * v)},${n7(my - yu * u - yv * v)})`;
   }
 
-  // parole del claim
-  if (hero) {
-    const claim = $(".hero__claim", hero);
-    claim.innerHTML = claim.innerHTML.replace(/(<span>.*?<\/span>)|([^\s<>]+)/g, (m, span, word) =>
-      span ? span.replace(/<span>(.*?)<\/span>/, (_, t) => `<span>${t.split(" ").map((w) => `<i class="w">${w}</i>`).join(" ")}</span>`) : `<i class="w">${word}</i>`
-    );
-    H.claimWords = $$(".w", claim);
-  }
+  // avanzamento p (0..1) -> zoom: z va da 0 (film a schermo intero) a 1 (sala)
+  const heroZ = (p) => easeInOut(range(p, 0.02, 0.78));
+  // l'inverso, per campionare l'animazione a passi di zoom regolari
+  const heroPofZ = (z) => 0.02 + 0.76 * (z < 0.5 ? Math.cbrt(z / 4) : 1 - Math.cbrt(2 * (1 - z)) / 2);
 
-  let heroP = -1;
-  function heroUpdate(force) {
-    if (!hero || !L.ok) return;
-    const p = reduceMotion ? 1 : clamp((window.scrollY - L.top) / (L.dist * 0.82));
-    if (!force && Math.abs(p - heroP) < 0.00002) return;
-    heroP = p;
-
-    const z = easeInOut(range(p, 0.02, 0.78));
+  // tutte le trasformazioni dell'hero per un dato avanzamento
+  function heroT(p) {
+    const z = heroZ(p);
     const s = Math.pow(L.S0, 1 - z); // zoom "geometrico": fluido a ogni scala
-    const { O, R, vw, vh } = L;
-    const room = (bx, by) => `translate3d(${O.x + (bx - O.x) * s}px,${O.y + (by - O.y) * s}px,0) scale(${s})`;
-
-    // la sala
-    const photoT = room(L.ox, L.oy);
-    H.photo.style.transform = photoT;
-    H.beam.style.transform = photoT;
-    H.dust.style.transform = photoT;
-    H.glow.style.transform = room(L.gx, L.gy);
-
-    // lo schermo: da rettangolo a quadrilatero reale, scalato insieme alla sala
-    const q = L.RQ.map(([rx, ry], i) => {
-      const qx = lerp(rx, L.Q[i][0], z), qy = lerp(ry, L.Q[i][1], z);
-      return [O.x + (qx - O.x) * s, O.y + (qy - O.y) * s];
-    });
-    const M = quadMatrix(R.w, R.h, q);
-    H.screen.style.transform = M;
-    H.fx.style.transform = M;
-
+    const { O, R, I, vw, vh } = L;
+    const room = (bx, by) => `translate3d(${n3(O.x + (bx - O.x) * s)}px,${n3(O.y + (by - O.y) * s)}px,0) scale(${n5(s)})`;
+    // lo schermo: da rettangolo a quadrilatero reale, poi ingrandito attorno a O come la sala
+    const q = L.RQ.map(([rx, ry], i) => [lerp(rx, L.Q[i][0], z), lerp(ry, L.Q[i][1], z)]);
+    const S = `translate3d(${n3(O.x * (1 - s))}px,${n3(O.y * (1 - s))}px,0) scale(${n5(s)})`;
     // contenuto del film: dal centro della vista al centro dello schermo
     const Vx = lerp(vw / 2, O.x, z), Vy = lerp(vh / 2, O.y, z);
     const cx = (Vx - O.x) / s + O.x - R.x;
     const cy = (Vy - O.y) / s + O.y - R.y;
     const P = Math.min(1, (R.w * s * 0.84) / L.logoW); // scala percepita del logo
     const k = P / s;
-    H.inner.style.transform = `${M} translate3d(${cx - (vw / 2) * k}px,${cy - (vh / 2) * k}px,0) scale(${k})`;
+    return {
+      z, s,
+      room: room(L.ox, L.oy),
+      glow: room(L.gx, L.gy),
+      clip: room(I.x, I.y),
+      screen: `${S} ${quadMatrix(R.w, R.h, q)}`,
+      inner: `${S} ${quadAffine(R.w, R.h, q, cx, cy, L.logoW * k, L.logoH * k)} translate3d(${n3(cx - (vw / 2) * k)}px,${n3(cy - (vh / 2) * k)}px,0) scale(${n5(k)})`
+    };
+  }
+  const heroO = {
+    fade: (p) => 1 - range(p, 0, 0.16),
+    spot: (p) => 0.85 * (1 - range(p, 0.06, 0.4)),
+    fx: (p) => 0.35 + 0.65 * range(heroZ(p), 0, 0.75),
+    beam: (p) => range(p, 0.5, 0.88),
+    glow: (p) => range(p, 0.3, 0.82),
+    shade: (p) => range(p, 0.35, 0.85),
+    word: (p, i) => easeOut(range(range(p, 0.72, 1), i * 0.08, i * 0.08 + 0.45)),
+    fact: (p, i) => easeOut(range(range(p, 0.72, 1), 0.35 + i * 0.12, 0.75 + i * 0.12))
+  };
+  const heroProgress = () => (reduceMotion ? 1 : clamp((window.scrollY - L.top) / (L.dist * 0.82)));
 
-    // grana e luce: ritaglio rettangolare (2D) dentro lo schermo, scala percepita 1
-    const I = L.I;
-    H.clip.style.transform = room(I.x, I.y);
-    const kv = 1 / s;
-    const vx = (Vx - O.x) / s + O.x - I.x, vy = (Vy - O.y) / s + O.y - I.y;
-    H.view.style.transform = `translate3d(${vx - (vw / 2) * kv}px,${vy - (vh / 2) * kv}px,0) scale(${kv})`;
+  // fotogrammi chiave calcolati sulla misura attuale dello schermo
+  let heroStyle = null;
+  function heroCSS() {
+    let css = "";
+    const pct = (p) => `${n3(p * 100)}%`;
+    const kf = (name, pts, fn) => {
+      const list = [...new Set(pts.map((p) => n5(clamp(p))))].sort((a, b) => a - b);
+      css += `@keyframes ${name}{${list.map((p) => `${pct(p)}{${fn(p)}}`).join("")}}`;
+    };
+    const lin = (...pts) => [0, ...pts, 1];
+    const span = (a, b, n = 10) => [0, ...Array.from({ length: n + 1 }, (_, i) => a + ((b - a) * i) / n), 1];
 
-    const fade = 1 - range(p, 0, 0.16);
+    if (SDA) {
+      // campioni a passi di zoom regolari: tra uno e l'altro il browser interpola
+      // (più qualche campione a passi regolari di scorrimento, per le code dell'easing)
+      const PZ = [0, ...Array.from({ length: 41 }, (_, i) => heroPofZ(i / 40)), ...Array.from({ length: 20 }, (_, i) => 0.02 + (0.76 * (i + 0.5)) / 20), 1];
+      const T = new Map(PZ.map((p) => [n5(clamp(p)), heroT(p)]));
+      const t = (p) => T.get(p) || heroT(p);
+      kf("h-room", PZ, (p) => `transform:${t(p).room}`);
+      kf("h-glow", PZ, (p) => `transform:${t(p).glow}`);
+      kf("h-clip", PZ, (p) => `transform:${t(p).clip}`);
+      kf("h-screen", PZ, (p) => `transform:${t(p).screen}`);
+      kf("h-inner", PZ, (p) => `transform:${t(p).inner}`);
+      kf("h-fx", PZ, (p) => `opacity:${n3(heroO.fx(p))}`);
+      kf("h-fade", lin(0.16), (p) => `opacity:${n3(heroO.fade(p))}`);
+      kf("h-spot", lin(0.06, 0.4), (p) => `opacity:${n3(heroO.spot(p))}`);
+      kf("h-beam", lin(0.5, 0.88), (p) => `opacity:${n3(heroO.beam(p))}`);
+      kf("h-glow-o", lin(0.3, 0.82), (p) => `opacity:${n3(heroO.glow(p))}`);
+      kf("h-shade", lin(0.35, 0.85), (p) => `opacity:${n3(heroO.shade(p))}`);
+      const cp = (c) => 0.72 + 0.28 * c;
+      H.claimWords.forEach((_, i) =>
+        kf(`h-w${i}`, span(cp(i * 0.08), cp(i * 0.08 + 0.45)), (p) => {
+          const o = heroO.word(p, i);
+          return `opacity:${n3(o)};transform:translate3d(0,${n3((1 - o) * 0.5)}em,0)`;
+        })
+      );
+      H.facts.forEach((_, i) => kf(`h-f${i}`, span(cp(0.35 + i * 0.12), cp(0.75 + i * 0.12), 6), (p) => `opacity:${n3(heroO.fact(p, i))}`));
+
+      const on = (sel, names) => `.sda ${sel}{animation-name:${names}}`;
+      css +=
+        // inset 0: altrimenti lo scroll-padding della pagina sposta l'inizio
+        ".sda .hero{view-timeline:--hero block;view-timeline-inset:0px}" +
+        ".sda .hero [data-sd]{animation-duration:auto;animation-timing-function:linear;animation-fill-mode:both;" +
+        "animation-timeline:--hero;animation-range:contain 0% contain 82%}" +
+        on("[data-hero-photo]", "h-room") +
+        on("[data-hero-beam],.sda [data-hero-dust]", "h-room,h-beam") +
+        on("[data-hero-glow]", "h-glow,h-glow-o") +
+        on("[data-hero-shade]", "h-shade") +
+        on("[data-hero-screen]", "h-screen") +
+        on("[data-hero-fx]", "h-screen,h-fx") +
+        on("[data-hero-inner]", "h-inner") +
+        on("[data-hero-clip]", "h-clip") +
+        on("[data-hero-tag],.sda [data-hero-hud]", "h-fade") +
+        on("[data-hero-spotwrap]", "h-spot") +
+        H.claimWords.map((_, i) => on(`[data-w="${i}"]`, `h-w${i}`)).join("") +
+        H.facts.map((_, i) => on(`[data-f="${i}"]`, `h-f${i}`)).join("");
+    }
+
+    // su telefono la luce vaga da sola: animazione CSS (va sul thread grafico).
+    // x con la proprietà translate, y con transform: due ritmi diversi.
+    if (!finePointer) {
+      const X = [0.2, 0.8].map((m) => L.toClipX(m * L.vw - L.D / 2));
+      const Y = [0.3, 0.66].map((m) => L.toClipY(m * L.vh - L.D / 2));
+      css +=
+        `@keyframes h-sx{from{translate:${n3(X[0])}px 0}to{translate:${n3(X[1])}px 0}}` +
+        `@keyframes h-sy{from{transform:translate3d(0,${n3(Y[0])}px,0)}to{transform:translate3d(0,${n3(Y[1])}px,0)}}` +
+        `@keyframes h-six{from{translate:${n3(L.imgX - X[0])}px 0}to{translate:${n3(L.imgX - X[1])}px 0}}` +
+        `@keyframes h-siy{from{transform:translate3d(0,${n3(L.imgY - Y[0])}px,0)}to{transform:translate3d(0,${n3(L.imgY - Y[1])}px,0)}}` +
+        ".spot{animation:h-sx 9.5s ease-in-out -4.75s infinite alternate,h-sy 6.3s ease-in-out -1.6s infinite alternate}" +
+        ".spot__img{animation:h-six 9.5s ease-in-out -4.75s infinite alternate,h-siy 6.3s ease-in-out -1.6s infinite alternate}" +
+        ".is-paused .spot,.is-paused .spot__img{animation-play-state:paused}";
+    }
+
+    if (!heroStyle) {
+      heroStyle = document.createElement("style");
+      heroStyle.id = "hero-anim";
+      document.head.appendChild(heroStyle);
+    }
+    heroStyle.textContent = css;
+  }
+
+  // versione JS (browser senza scroll-driven animations)
+  function heroUpdate(force) {
+    if (!hero || !L.ok) return;
+    const p = heroProgress();
+    if (!force && Math.abs(p - L.p) < 0.00002) return;
+    L.p = p;
+    L.spotOn = heroO.spot(p);
+    L.beamOn = heroO.beam(p);
+    if (SDA && !force) {
+      // ci pensa il browser: qui serve solo la scala, per la luce del cursore
+      L.s = Math.pow(L.S0, 1 - heroZ(p));
+      return;
+    }
+    const T = heroT(p);
+    L.s = T.s;
+
+    H.photo.style.transform = T.room;
+    H.beam.style.transform = T.room;
+    H.dust.style.transform = T.room;
+    H.glow.style.transform = T.glow;
+    H.screen.style.transform = T.screen;
+    H.fx.style.transform = T.screen;
+    H.inner.style.transform = T.inner;
+    H.clip.style.transform = T.clip;
+
+    const fade = heroO.fade(p);
     H.tag.style.opacity = fade;
     H.hud.style.opacity = fade;
-    H.hud.style.visibility = fade > 0 ? "" : "hidden";
-
-    L.spotOn = 0.85 * (1 - range(p, 0.06, 0.4));
-    H.spot.style.opacity = L.spotOn;
-    H.fx.style.opacity = 0.35 + 0.65 * range(z, 0, 0.75);
-
-    L.beamOn = range(p, 0.5, 0.88);
+    H.spotWrap.style.opacity = L.spotOn;
+    H.fx.style.opacity = heroO.fx(p);
     H.beam.style.opacity = L.beamOn;
     H.dust.style.opacity = L.beamOn;
-    H.glow.style.opacity = range(p, 0.3, 0.82);
-    H.shade.style.opacity = range(p, 0.35, 0.85);
-
-    // claim parola per parola
-    const cp = range(p, 0.72, 1);
+    H.glow.style.opacity = heroO.glow(p);
+    H.shade.style.opacity = heroO.shade(p);
     H.claimWords.forEach((el, i) => {
-      const t = easeOut(range(cp, i * 0.08, i * 0.08 + 0.45));
-      el.style.opacity = t;
-      el.style.transform = `translate3d(0,${(1 - t) * 0.5}em,0)`;
+      const o = heroO.word(p, i);
+      el.style.opacity = o;
+      el.style.transform = `translate3d(0,${(1 - o) * 0.5}em,0)`;
     });
-    H.facts.forEach((el, i) => (el.style.opacity = easeOut(range(cp, 0.35 + i * 0.12, 0.75 + i * 0.12))));
+    H.facts.forEach((el, i) => (el.style.opacity = heroO.fact(p, i)));
+  }
 
-    // nav: logo visibile quando il logo grande non c'è più
+  // livelli spenti quando sono invisibili (meno lavoro per la scheda grafica)
+  // e logo nella nav: cambia solo quando si supera una soglia
+  const heroVis = new Map();
+  function heroFlags() {
+    if (!hero || !L.ok) return;
+    const p = heroProgress();
+    const vis = (el, on) => {
+      if (!el || heroVis.get(el) === on) return;
+      heroVis.set(el, on);
+      el.style.visibility = on ? "" : "hidden";
+    };
+    vis(H.tag, p < 0.17);
+    vis(H.hud, p < 0.17);
+    vis(H.spotWrap, p < 0.41);
+    vis(H.beam, p > 0.49);
+    vis(H.dust, p > 0.49);
+    vis(H.glow, p > 0.29);
+    vis(H.shade, p > 0.34);
+    vis(H.caption, p > 0.71);
     nav.classList.toggle("show-logo", p > 0.5);
   }
 
-  // luce che segue il cursore (su telefono si muove da sola)
-  const mouse = { x: 0.5, y: 0.45, tx: 0.5, ty: 0.45, auto: !finePointer };
+  // luce che segue il cursore (su computer; su telefono è un'animazione CSS)
+  const mouse = { x: 0.5, y: 0.45, tx: 0.5, ty: 0.45, auto: true };
   if (hero && finePointer) {
     H.sticky.addEventListener("pointermove", (e) => {
       mouse.tx = e.clientX / L.vw;
@@ -535,9 +708,12 @@
     }
     mouse.x = lerp(mouse.x, mouse.tx, 0.08);
     mouse.y = lerp(mouse.y, mouse.ty, 0.08);
-    const x = mouse.x * L.vw - L.D / 2, y = mouse.y * L.vh - L.D / 2;
+    // dal punto nella vista alle coordinate del ritaglio (ingrandito di s attorno a O)
+    const { O, I, s = L.S0 } = L;
+    const x = (mouse.x * L.vw - O.x) / s + O.x - I.x - L.Dl / 2;
+    const y = (mouse.y * L.vh - O.y) / s + O.y - I.y - L.Dl / 2;
     H.spot.style.transform = `translate3d(${x}px,${y}px,0)`;
-    H.spotImg.style.transform = `translate3d(${L.six - x}px,${L.siy - y}px,0)`;
+    H.spotImg.style.transform = `translate3d(${L.imgX - x}px,${L.imgY - y}px,0)`;
   }
 
   // polvere nel fascio del proiettore
@@ -551,23 +727,25 @@
     }
     return inside;
   }
-  for (let i = 0, n = finePointer ? 64 : 26; i < n; i++) {
+  for (let i = 0, n = finePointer ? 64 : 30; i < n; i++) {
     dust.push({ x: 0.3 + Math.random() * 0.32, y: 0.15 + Math.random() * 0.38, r: 0.5 + Math.random() * 1.3, vx: (Math.random() - 0.5) * 0.00012, vy: -0.00004 - Math.random() * 0.00012, ph: Math.random() * 6.28 });
   }
   const dctx = hero ? H.dust.getContext("2d") : null;
   let dustDirty = false;
-  function drawDust(t) {
+  function drawDust(t, still) {
     if (!dctx) return;
     const W = H.dust.width, Hh = H.dust.height;
-    if (!L.beamOn) {
+    if (!still && !L.beamOn) {
       if (dustDirty) { dctx.clearRect(0, 0, W, Hh); dustDirty = false; }
       return;
     }
     dctx.clearRect(0, 0, W, Hh);
     dctx.fillStyle = "#fff4d2";
     for (const d of dust) {
-      d.x += d.vx; d.y += d.vy;
-      if (d.y < 0.14 || d.x < 0.28 || d.x > 0.64) { d.x = 0.3 + Math.random() * 0.3; d.y = 0.53; }
+      if (!still) {
+        d.x += d.vx; d.y += d.vy;
+        if (d.y < 0.14 || d.x < 0.28 || d.x > 0.64) { d.x = 0.3 + Math.random() * 0.3; d.y = 0.53; }
+      }
       if (!inBeam(d.x, d.y)) continue;
       dctx.globalAlpha = (0.3 + 0.7 * Math.abs(Math.sin(t * 0.0012 + d.ph))) * 0.75;
       dctx.beginPath();
@@ -578,18 +756,22 @@
     dustDirty = true;
   }
 
-  // il ciclo dell'hero gira solo quando l'hero è visibile
+  // il ciclo dell'hero gira solo quando l'hero è visibile, e su telefono
+  // (con le animazioni CSS legate allo scorrimento) non serve proprio
   let heroVisible = false;
   let heroRaf = 0;
+  const heroNeedsLoop = !SDA || finePointer;
   function heroFrame(t) {
     heroRaf = 0;
     if (!heroVisible || !L.ok) return;
     heroUpdate();
-    if (L.spotOn > 0.001) spotUpdate(t);
-    drawDust(t);
+    if (finePointer) {
+      if (L.spotOn > 0.001) spotUpdate(t);
+      drawDust(t);
+    }
     heroRaf = requestAnimationFrame(heroFrame);
   }
-  const heroLoop = () => { if (!heroRaf && heroVisible) heroRaf = requestAnimationFrame(heroFrame); };
+  const heroLoop = () => { if (heroNeedsLoop && !heroRaf && heroVisible) heroRaf = requestAnimationFrame(heroFrame); };
   if (hero) {
     new IntersectionObserver(([en]) => {
       heroVisible = en.isIntersecting;
@@ -748,6 +930,7 @@
     const dy = y - NAV.lastY;
     NAV.lastY = y;
     nav.classList.toggle("is-solid", y > NAV.heroEnd);
+    heroFlags();
     if (nav.classList.contains("menu-open") || y < 80) {
       NAV.acc = 0;
       setNavHidden(false);
@@ -770,7 +953,8 @@
     tickerLayout();
     heroLayout();
     heroUpdate(true);
-    if (L.ok && L.spotOn > 0.001) spotUpdate(0);
+    heroFlags();
+    if (L.ok && finePointer && L.spotOn > 0.001) spotUpdate(0);
     navMeasure();
     navUpdate();
   }

@@ -99,26 +99,26 @@
          sullo schermo vero della sala (mappato sui 4 angoli reali della foto). -->
     <section class="hero" id="top" data-hero>
       <div class="hero__sticky" data-hero-sticky>
-        <img class="hero__photo" data-hero-photo
+        <img class="hero__photo" data-hero-photo data-sd
              src="assets/img/sala-schermo-1600.webp"
              srcset="assets/img/sala-schermo-1600.webp 1600w, assets/img/sala-schermo-2800.webp 2800w"
              sizes="(max-aspect-ratio: 1/1) 134vh, 120vw" alt="" decoding="async" fetchpriority="high">
-        <img class="hero__beam" data-hero-beam src="assets/img/fascio.webp" alt="" decoding="async">
-        <canvas class="hero__dust" data-hero-dust aria-hidden="true"></canvas>
-        <img class="hero__glow" data-hero-glow src="assets/img/alone.webp" alt="" decoding="async">
-        <div class="hero__shade" data-hero-shade aria-hidden="true"></div>
+        <img class="hero__beam" data-hero-beam data-sd src="assets/img/fascio.webp" alt="" decoding="async">
+        <canvas class="hero__dust" data-hero-dust data-sd aria-hidden="true"></canvas>
+        <img class="hero__glow" data-hero-glow data-sd src="assets/img/alone.webp" alt="" decoding="async">
+        <div class="hero__shade" data-hero-shade data-sd aria-hidden="true"></div>
 
         <!-- lo schermo (telo viola) e la luce del proiettore: prospettiva sui 4 angoli -->
-        <div class="hero__screen" data-hero-screen aria-hidden="true"></div>
+        <div class="hero__screen" data-hero-screen data-sd aria-hidden="true"></div>
         <!-- grana e luce del cursore, ritagliate dentro lo schermo -->
-        <div class="screen__clip" data-hero-clip aria-hidden="true">
-          <div class="screen__view" data-hero-view>
+        <div class="screen__clip" data-hero-clip data-sd aria-hidden="true">
+          <div class="film__spot" data-hero-spotwrap data-sd>
             <div class="spot" data-spot><img class="spot__img" data-spot-img src="assets/img/poltrone-duotone.webp" alt="" decoding="async"></div>
-            <div class="film__grain"></div>
-            <div class="film__flash"></div>
           </div>
+          <div class="film__grain"></div>
+          <div class="film__flash"></div>
         </div>
-        <div class="film__inner" data-hero-inner>
+        <div class="film__inner" data-hero-inner data-sd>
           <h1 class="film__logo">
             <span class="sr-only">CINEMERGE</span>
             <svg viewBox="0 0 1232 158" aria-hidden="true">
@@ -126,14 +126,16 @@
               <use class="lg-merge" href="#lg-merge"/>
             </svg>
           </h1>
-          <p class="film__tag" data-hero-tag>Ogni lunedì un film. <em>E qualcosa in più.</em></p>
+          <p class="film__tag"><span class="film__tagin" data-hero-tag data-sd>Ogni lunedì un film. <em>E qualcosa in più.</em></span></p>
         </div>
-        <div class="screen__fx" data-hero-fx aria-hidden="true"><img src="assets/img/schermo-luce.webp" alt="" decoding="async"></div>
+        <div class="screen__fx" data-hero-fx data-sd aria-hidden="true"><img src="assets/img/schermo-luce.webp" alt="" decoding="async"></div>
 
-        <div class="film__hud" data-hero-hud>
-          <span class="film__where">Cine…ma · Gordola</span>
-          <span class="film__cue"><i aria-hidden="true"></i>Scorri ed entra in sala</span>
-          <a class="film__next" href="#prossimo" data-hero-next>Prossimo film</a>
+        <div class="film__hudwrap" data-hero-hud data-sd>
+          <div class="film__hud">
+            <span class="film__where">Cine…ma · Gordola</span>
+            <span class="film__cue"><i aria-hidden="true"></i>Scorri ed entra in sala</span>
+            <a class="film__next" href="#prossimo" data-hero-next>Prossimo film</a>
+          </div>
         </div>
 
         <div class="hero__caption" data-hero-caption>

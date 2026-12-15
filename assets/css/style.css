@@ -260,6 +260,8 @@ ul, ol { padding: 0; list-style: none; }
    HERO — il film che finisce sullo schermo vero
    Tutto ciò che si muove usa solo transform/opacity (GPU):
    nessun clip-path, filtro o maschera ricalcolati ad ogni frame.
+   I fotogrammi chiave legati allo scorrimento sono generati da
+   main.js (<style id="hero-anim">) sulle misure dello schermo.
    ========================================================= */
 .hero {
   position: relative;
@@ -313,14 +315,9 @@ ul, ol { padding: 0; list-style: none; }
 }
 .hero__screen { background: var(--viola); backface-visibility: hidden; }
 .screen__clip { overflow: hidden; }
-.screen__view {
-  position: absolute;
-  left: 0; top: 0;
-  width: 100%; height: 100%;
-  transform-origin: 0 0;
-  will-change: transform;
-  overflow: hidden;
-}
+/* dentro il ritaglio le misure sono quelle "del film": il ritaglio
+   è ingrandito insieme alla sala, quindi grana e luce restano nella proiezione */
+.film__spot { position: absolute; inset: 0; will-change: opacity; }
 .spot {
   position: absolute; left: 0; top: 0;
   width: var(--spot, 50vmax); height: var(--spot, 50vmax);
@@ -341,7 +338,7 @@ ul, ol { padding: 0; list-style: none; }
   width: 120%; height: 120%;
   pointer-events: none;
   opacity: .1;
-  background: url("../img/grana.png") 0 0 / 220px 220px repeat;
+  background: url("../img/grana.png") 0 0 / var(--grain, 220px) var(--grain, 220px) repeat;
   animation: grain .9s steps(6) infinite;
   will-change: transform;
 }
@@ -384,6 +381,7 @@ ul, ol { padding: 0; list-style: none; }
   text-align: center;
 }
 .film__tag em { font-style: italic; font-weight: 700; color: var(--giallo); }
+.film__tagin { display: block; }
 
 .screen__fx { opacity: 0; will-change: transform, opacity; }
 .screen__fx img {
@@ -401,8 +399,10 @@ ul, ol { padding: 0; list-style: none; }
   72.5% { opacity: 1; }
 }
 
+.film__hudwrap { position: absolute; inset: 0; pointer-events: none; will-change: opacity; }
 .film__hud {
   position: absolute;
+  pointer-events: auto;
   inset: auto var(--pad) clamp(1.25rem, 3vh, 2rem) var(--pad);
   display: grid;
   grid-template-columns: 1fr auto 1fr;
@@ -488,7 +488,7 @@ ul, ol { padding: 0; list-style: none; }
   color: var(--crema);
 }
 .hero__claim span { color: var(--giallo); }
-.hero__claim .w { display: inline-block; opacity: 0; transform: translate3d(0, .5em, 0); will-change: transform, opacity; }
+.hero__claim .w { display: inline-block; opacity: 0; transform: translate3d(0, .5em, 0); }
 .hero__facts {
   display: flex;
   flex-direction: column;
