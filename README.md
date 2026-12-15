@@ -29,7 +29,8 @@ Poi apri http://localhost:4173
 ## Struttura
 
 ```
-index.html                 pagina unica
+index.html                 pagina principale
+privacy.html, termini.html note legali (testo modificabile direttamente)
 assets/css/style.css       stile (colori del brand in :root)
 assets/js/programma.js     dati delle proiezioni  ← da aggiornare
 assets/js/main.js          animazioni e logica
@@ -41,13 +42,15 @@ CNAME                      dominio per GitHub Pages
 
 Le cartelle `img/` e `img brand/` contengono gli originali (HEIC, ecc.) e sono escluse da git tramite `.gitignore`.
 
-In `index.html` gli indirizzi di `style.css` e `main.js` finiscono con `?v=…` (un'impronta del contenuto):
+In `index.html` (e per `style.css` anche in `privacy.html` e `termini.html`) gli indirizzi di `style.css` e `main.js` finiscono con `?v=…` (un'impronta del contenuto):
 se si modifica uno dei due file va cambiato anche quel valore, altrimenti i browser (Safari in particolare)
 possono tenere in cache la versione vecchia insieme alla pagina nuova. Per esempio:
 
 ```bash
 md5 -q assets/js/main.js | cut -c1-8
 ```
+
+Le pagine legali hanno una copia del footer di `index.html`: se lo si cambia, va aggiornato anche lì.
 
 
 ## Colori
