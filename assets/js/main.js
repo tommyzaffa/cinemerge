@@ -327,59 +327,115 @@
 
   /* ---------------------------------------------------------
      HERO
+     Il "film" parte a schermo intero e, scorrendo, finisce proiettato
+     sullo schermo vero della sala. Lo schermo è mappato con una
+     prospettiva (matrix3d) sui 4 angoli misurati nella foto.
+     Si muovono solo transform e opacity: niente clip-path, maschere
+     o filtri ricalcolati, così resta fluido anche su telefono.
      --------------------------------------------------------- */
   const hero = $("[data-hero]");
   const H = hero && {
     sticky: $("[data-hero-sticky]"),
-    room: $("[data-hero-room]"),
     photo: $("[data-hero-photo]"),
-    film: $("[data-hero-film]"),
-    inner: $("[data-hero-inner]"),
-    reveal: $("[data-hero-reveal]"),
-    fades: $$("[data-hero-fade]"),
-    beam: $(".hero__beam"),
-    shade: $(".hero__shade"),
+    beam: $("[data-hero-beam]"),
+    glow: $("[data-hero-glow]"),
     dust: $("[data-hero-dust]"),
-    caption: $("[data-hero-caption]"),
+    shade: $("[data-hero-shade]"),
+    screen: $("[data-hero-screen]"),
+    clip: $("[data-hero-clip]"),
+    view: $("[data-hero-view]"),
+    inner: $("[data-hero-inner]"),
+    fx: $("[data-hero-fx]"),
+    spot: $("[data-spot]"),
+    spotImg: $("[data-spot-img]"),
+    tag: $("[data-hero-tag]"),
+    hud: $("[data-hero-hud]"),
+    logo: $(".film__logo"),
     claimWords: [],
     facts: $$(".hero__facts li")
   };
 
-  // area proiettata nella foto della sala (frazioni dell'immagine 4:3)
-  const SCREEN = { x: 0.2917, y: 0.3196, w: 0.2861, h: 0.2230 };
+  // angoli dell'immagine proiettata nella foto (frazioni della foto 4:3): tl, tr, br, bl
+  const QUAD = [[0.2911, 0.3195], [0.5781, 0.3341], [0.5781, 0.5412], [0.2914, 0.5426]];
+  // rettangolo "medio" dello stesso schermo, usato quando lo schermo riempie la vista
+  const RECT = { x: 0.29125, y: 0.3268, w: 0.5781 - 0.29125, h: 0.5419 - 0.3268 };
+  // rettangolo inscritto: ritaglia grana e luce senza uscire dal telo
+  const INSET = { x: 0.2914, y: 0.3341, w: 0.5781 - 0.2914, h: 0.5412 - 0.3341 };
   const PHOTO_RATIO = 4 / 3;
-  const L = {}; // layout corrente
+  const SPOT_RATIO = 1800 / 1350;
+  const L = { ok: false };
 
   function heroLayout() {
     if (!hero) return;
     const vw = H.sticky.clientWidth;
     const vh = H.sticky.clientHeight;
     // foto un po' più grande del "cover" per poter centrare lo schermo
-    let iw = Math.max(vw * 1.16, vh * PHOTO_RATIO);
-    let ih = iw / PHOTO_RATIO;
-    const scx = (SCREEN.x + SCREEN.w / 2) * iw;
-    const scy = (SCREEN.y + SCREEN.h / 2) * ih;
-    const targetY = vw < 700 ? vh * 0.4 : vh * 0.42;
+    const iw = Math.max(vw * 1.16, vh * PHOTO_RATIO);
+    const ih = iw / PHOTO_RATIO;
+    const scx = (RECT.x + RECT.w / 2) * iw;
+    const scy = (RECT.y + RECT.h / 2) * ih;
+    const targetY = vh * (vw < 700 ? 0.4 : 0.42);
     const ox = clamp(vw / 2 - scx, vw - iw, 0);
     const oy = clamp(targetY - scy, vh - ih, 0);
-    Object.assign(H.photo.style, { width: iw + "px", height: ih + "px", left: ox + "px", top: oy + "px" });
 
-    const R = { x: ox + SCREEN.x * iw, y: oy + SCREEN.y * ih, w: SCREEN.w * iw, h: SCREEN.h * ih };
+    const R = { x: ox + RECT.x * iw, y: oy + RECT.y * ih, w: RECT.w * iw, h: RECT.h * ih };
     const O = { x: R.x + R.w / 2, y: R.y + R.h / 2 };
-    // scala iniziale: lo schermo copre tutto il viewport
-    const S0 = Math.max((2 * Math.max(O.x, vw - O.x)) / R.w, (2 * Math.max(O.y, vh - O.y)) / R.h) * 1.02;
-    H.room.style.transformOrigin = `${O.x}px ${O.y}px`;
+    const Q = QUAD.map(([x, y]) => [ox + x * iw, oy + y * ih]);
+    const RQ = [[R.x, R.y], [R.x + R.w, R.y], [R.x + R.w, R.y + R.h], [R.x, R.y + R.h]];
+    const I = { x: ox + INSET.x * iw, y: oy + INSET.y * ih, w: INSET.w * iw, h: INSET.h * ih };
+    // scala iniziale: anche il rettangolo inscritto copre tutta la vista
+    const S0 = Math.max(
+      Math.max(O.x - I.x, I.x + I.w - O.x) > 0 ? Math.max(O.x / (O.x - I.x), (vw - O.x) / (I.x + I.w - O.x)) : 1,
+      Math.max(O.y / (O.y - I.y), (vh - O.y) / (I.y + I.h - O.y))
+    ) * 1.03;
 
-    // larghezza del logo a schermo intero (per farlo stare nello schermo alla fine)
-    const logoW = $(".film__logo", H.inner).getBoundingClientRect().width / (L.k || 1);
-    Object.assign(L, { vw, vh, R, O, S0, logoW, dist: hero.offsetHeight - vh, top: hero.offsetTop });
+    const px = (el, w, h) => { el.style.width = w + "px"; el.style.height = h + "px"; };
+    px(H.photo, iw, ih);
+    px(H.beam, iw, ih);
+    px(H.dust, iw, ih);
+    const gw = R.w * 2.4, gh = R.h * 3.1;
+    px(H.glow, gw, gh);
+    px(H.screen, R.w, R.h);
+    px(H.fx, R.w, R.h);
+    px(H.clip, I.w, I.h);
+    px(H.view, vw, vh);
+    px(H.inner, vw, vh);
 
-    // polvere: canvas a risoluzione reale
+    // luce del cursore: cerchio che rivela le poltrone
+    const D = Math.round(Math.max(200, Math.min(vw, vh) * (finePointer ? 0.62 : 0.7)));
+    px(H.spot, D, D);
+    const sc = Math.max(vw / SPOT_RATIO, vh);
+    const sw = sc * SPOT_RATIO, sh = sc;
+    px(H.spotImg, sw, sh);
+
+    Object.assign(L, {
+      ok: true, vw, vh, iw, ih, ox, oy, R, O, I, Q, RQ, S0, D,
+      six: (vw - sw) / 2, siy: (vh - sh) / 2,
+      gx: O.x - gw / 2, gy: O.y - gh / 2,
+      logoW: H.logo.offsetWidth || vw * 0.9,
+      top: hero.offsetTop,
+      dist: Math.max(1, hero.offsetHeight - vh)
+    });
+
+    // polvere: canvas a risoluzione ridotta (è comunque sfocata)
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    H.dust.width = Math.round(iw * dpr * 0.5);
-    H.dust.height = Math.round(ih * dpr * 0.5);
-    L.dustScale = (dpr * 0.5);
-    L.iw = iw; L.ih = ih;
+    L.dustScale = finePointer ? dpr * 0.5 : 0.6;
+    H.dust.width = Math.round(iw * L.dustScale);
+    H.dust.height = Math.round(ih * L.dustScale);
+  }
+
+  // omografia: rettangolo w×h -> quadrilatero (tl, tr, br, bl), come matrix3d CSS
+  function quadMatrix(w, h, q) {
+    const [[x0, y0], [x1, y1], [x2, y2], [x3, y3]] = q;
+    const dx1 = x1 - x2, dx2 = x3 - x2, dx3 = x0 - x1 + x2 - x3;
+    const dy1 = y1 - y2, dy2 = y3 - y2, dy3 = y0 - y1 + y2 - y3;
+    const den = dx1 * dy2 - dx2 * dy1;
+    const tiny = (v) => (Math.abs(v) < 1e-9 ? 0 : v); // resta 2D quando non c'è prospettiva
+    const g = den ? tiny((dx3 * dy2 - dx2 * dy3) / den) : 0;
+    const k = den ? tiny((dx1 * dy3 - dx3 * dy1) / den) : 0;
+    const a = x1 - x0 + g * x1, b = x3 - x0 + k * x3;
+    const d = y1 - y0 + g * y1, e = y3 - y0 + k * y3;
+    return `matrix3d(${a / w},${d / w},0,${g / w},${b / h},${e / h},0,${k / h},0,0,1,0,${x0},${y0},0,1)`;
   }
 
   // parole del claim
@@ -393,46 +449,68 @@
 
   let heroP = -1;
   function heroUpdate(force) {
-    if (!hero) return;
-    const y = -hero.getBoundingClientRect().top;
-    const p = reduceMotion ? 1 : clamp(y / (L.dist * 0.82));
-    if (!force && Math.abs(p - heroP) < 0.0004) return;
+    if (!hero || !L.ok) return;
+    const p = reduceMotion ? 1 : clamp((window.scrollY - L.top) / (L.dist * 0.82));
+    if (!force && Math.abs(p - heroP) < 0.00002) return;
     heroP = p;
 
     const z = easeInOut(range(p, 0.02, 0.78));
     const s = Math.pow(L.S0, 1 - z); // zoom "geometrico": fluido a ogni scala
-    H.room.style.transform = `scale(${s})`;
+    const { O, R, vw, vh } = L;
+    const room = (bx, by) => `translate3d(${O.x + (bx - O.x) * s}px,${O.y + (by - O.y) * s}px,0) scale(${s})`;
 
-    // rettangolo dello schermo in questo istante
-    const w = L.R.w * s, h = L.R.h * s;
-    const x = L.O.x - w / 2, yy = L.O.y - h / 2;
-    const top = Math.max(0, yy), left = Math.max(0, x);
-    const right = Math.max(0, L.vw - (x + w)), bottom = Math.max(0, L.vh - (yy + h));
-    H.film.style.clipPath = `inset(${top}px ${right}px ${bottom}px ${left}px)`;
+    // la sala
+    const photoT = room(L.ox, L.oy);
+    H.photo.style.transform = photoT;
+    H.beam.style.transform = photoT;
+    H.dust.style.transform = photoT;
+    H.glow.style.transform = room(L.gx, L.gy);
 
-    // il contenuto del film si sposta e si rimpicciolisce dentro lo schermo
-    const kEnd = Math.min(1, (w * 0.84) / L.logoW);
-    const k = Math.min(1, kEnd);
-    L.k = k;
-    const tx = (L.O.x - L.vw / 2) * z;
-    const ty = (L.O.y - L.vh / 2) * z;
-    H.inner.style.transform = `translate3d(${tx}px, ${ty}px, 0) scale(${k})`;
+    // lo schermo: da rettangolo a quadrilatero reale, scalato insieme alla sala
+    const q = L.RQ.map(([rx, ry], i) => {
+      const qx = lerp(rx, L.Q[i][0], z), qy = lerp(ry, L.Q[i][1], z);
+      return [O.x + (qx - O.x) * s, O.y + (qy - O.y) * s];
+    });
+    const M = quadMatrix(R.w, R.h, q);
+    H.screen.style.transform = M;
+    H.fx.style.transform = M;
 
-    const fade = 1 - range(p, 0.0, 0.16);
-    H.fades.forEach((el) => (el.style.opacity = fade));
-    H.reveal.style.opacity = 0.85 * (1 - range(p, 0.1, 0.45));
+    // contenuto del film: dal centro della vista al centro dello schermo
+    const Vx = lerp(vw / 2, O.x, z), Vy = lerp(vh / 2, O.y, z);
+    const cx = (Vx - O.x) / s + O.x - R.x;
+    const cy = (Vy - O.y) / s + O.y - R.y;
+    const P = Math.min(1, (R.w * s * 0.84) / L.logoW); // scala percepita del logo
+    const k = P / s;
+    H.inner.style.transform = `${M} translate3d(${cx - (vw / 2) * k}px,${cy - (vh / 2) * k}px,0) scale(${k})`;
 
-    const roomOn = range(p, 0.55, 0.9);
-    H.beam.style.opacity = roomOn;
+    // grana e luce: ritaglio rettangolare (2D) dentro lo schermo, scala percepita 1
+    const I = L.I;
+    H.clip.style.transform = room(I.x, I.y);
+    const kv = 1 / s;
+    const vx = (Vx - O.x) / s + O.x - I.x, vy = (Vy - O.y) / s + O.y - I.y;
+    H.view.style.transform = `translate3d(${vx - (vw / 2) * kv}px,${vy - (vh / 2) * kv}px,0) scale(${kv})`;
+
+    const fade = 1 - range(p, 0, 0.16);
+    H.tag.style.opacity = fade;
+    H.hud.style.opacity = fade;
+    H.hud.style.visibility = fade > 0 ? "" : "hidden";
+
+    L.spotOn = 0.85 * (1 - range(p, 0.06, 0.4));
+    H.spot.style.opacity = L.spotOn;
+    H.fx.style.opacity = 0.35 + 0.65 * range(z, 0, 0.75);
+
+    L.beamOn = range(p, 0.5, 0.88);
+    H.beam.style.opacity = L.beamOn;
+    H.dust.style.opacity = L.beamOn;
+    H.glow.style.opacity = range(p, 0.3, 0.82);
     H.shade.style.opacity = range(p, 0.35, 0.85);
-    L.beamOn = roomOn;
 
     // claim parola per parola
     const cp = range(p, 0.72, 1);
     H.claimWords.forEach((el, i) => {
       const t = easeOut(range(cp, i * 0.08, i * 0.08 + 0.45));
       el.style.opacity = t;
-      el.style.transform = `translateY(${(1 - t) * 0.5}em)`;
+      el.style.transform = `translate3d(0,${(1 - t) * 0.5}em,0)`;
     });
     H.facts.forEach((el, i) => (el.style.opacity = easeOut(range(cp, 0.35 + i * 0.12, 0.75 + i * 0.12))));
 
@@ -440,21 +518,31 @@
     nav.classList.toggle("show-logo", p > 0.5);
   }
 
-  // luce che segue il cursore sul "film"
+  // luce che segue il cursore (su telefono si muove da sola)
   const mouse = { x: 0.5, y: 0.45, tx: 0.5, ty: 0.45, auto: !finePointer };
   if (hero && finePointer) {
     H.sticky.addEventListener("pointermove", (e) => {
-      const r = H.sticky.getBoundingClientRect();
-      mouse.tx = (e.clientX - r.left) / r.width;
-      mouse.ty = (e.clientY - r.top) / r.height;
+      mouse.tx = e.clientX / L.vw;
+      mouse.ty = e.clientY / L.vh;
       mouse.auto = false;
     });
     H.sticky.addEventListener("pointerleave", () => (mouse.auto = true));
   }
+  function spotUpdate(t) {
+    if (mouse.auto) {
+      mouse.tx = 0.5 + Math.sin(t * 0.00031) * 0.3;
+      mouse.ty = 0.48 + Math.sin(t * 0.00047 + 1.3) * 0.2;
+    }
+    mouse.x = lerp(mouse.x, mouse.tx, 0.08);
+    mouse.y = lerp(mouse.y, mouse.ty, 0.08);
+    const x = mouse.x * L.vw - L.D / 2, y = mouse.y * L.vh - L.D / 2;
+    H.spot.style.transform = `translate3d(${x}px,${y}px,0)`;
+    H.spotImg.style.transform = `translate3d(${L.six - x}px,${L.siy - y}px,0)`;
+  }
 
   // polvere nel fascio del proiettore
   const dust = [];
-  const BEAM = [[0.616, 0.141], [0.628, 0.152], [0.578, 0.543], [0.292, 0.543], [0.292, 0.32]]; // in frazioni foto
+  const BEAM = [[0.606, 0.15], [0.62, 0.153], [0.5781, 0.5412], [0.2914, 0.5426], [0.2911, 0.3195]]; // frazioni foto
   function inBeam(px, py) {
     let inside = false;
     for (let i = 0, j = BEAM.length - 1; i < BEAM.length; j = i++) {
@@ -463,72 +551,144 @@
     }
     return inside;
   }
-  for (let i = 0; i < 70; i++) {
-    dust.push({ x: 0.3 + Math.random() * 0.32, y: 0.15 + Math.random() * 0.38, r: 0.4 + Math.random() * 1.4, vx: (Math.random() - 0.5) * 0.00012, vy: -0.00004 - Math.random() * 0.00012, ph: Math.random() * 6.28 });
+  for (let i = 0, n = finePointer ? 64 : 26; i < n; i++) {
+    dust.push({ x: 0.3 + Math.random() * 0.32, y: 0.15 + Math.random() * 0.38, r: 0.5 + Math.random() * 1.3, vx: (Math.random() - 0.5) * 0.00012, vy: -0.00004 - Math.random() * 0.00012, ph: Math.random() * 6.28 });
   }
   const dctx = hero ? H.dust.getContext("2d") : null;
+  let dustDirty = false;
   function drawDust(t) {
     if (!dctx) return;
     const W = H.dust.width, Hh = H.dust.height;
+    if (!L.beamOn) {
+      if (dustDirty) { dctx.clearRect(0, 0, W, Hh); dustDirty = false; }
+      return;
+    }
     dctx.clearRect(0, 0, W, Hh);
-    if (!L.beamOn) return;
+    dctx.fillStyle = "#fff4d2";
     for (const d of dust) {
       d.x += d.vx; d.y += d.vy;
       if (d.y < 0.14 || d.x < 0.28 || d.x > 0.64) { d.x = 0.3 + Math.random() * 0.3; d.y = 0.53; }
       if (!inBeam(d.x, d.y)) continue;
-      const a = (0.35 + 0.65 * Math.abs(Math.sin(t * 0.0012 + d.ph))) * L.beamOn * 0.8;
+      dctx.globalAlpha = (0.3 + 0.7 * Math.abs(Math.sin(t * 0.0012 + d.ph))) * 0.75;
       dctx.beginPath();
-      dctx.fillStyle = `rgba(255,244,210,${a})`;
-      dctx.arc(d.x * W, d.y * Hh, d.r * L.dustScale * 2, 0, Math.PI * 2);
+      dctx.arc(d.x * W, d.y * Hh, d.r * L.dustScale * (finePointer ? 1.5 : 1.1), 0, Math.PI * 2);
       dctx.fill();
     }
+    dctx.globalAlpha = 1;
+    dustDirty = true;
+  }
+
+  // il ciclo dell'hero gira solo quando l'hero è visibile
+  let heroVisible = false;
+  let heroRaf = 0;
+  function heroFrame(t) {
+    heroRaf = 0;
+    if (!heroVisible || !L.ok) return;
+    heroUpdate();
+    if (L.spotOn > 0.001) spotUpdate(t);
+    drawDust(t);
+    heroRaf = requestAnimationFrame(heroFrame);
+  }
+  const heroLoop = () => { if (!heroRaf && heroVisible) heroRaf = requestAnimationFrame(heroFrame); };
+  if (hero) {
+    new IntersectionObserver(([en]) => {
+      heroVisible = en.isIntersecting;
+      hero.classList.toggle("is-paused", !heroVisible);
+      heroLoop();
+    }).observe(hero);
   }
 
   /* ---------------------------------------------------------
-     Galleria orizzontale "Lo spazio"
+     Galleria "Lo spazio": scorrimento orizzontale nativo
+     (trackpad, swipe, frecce, trascinamento col mouse);
+     la rotella verticale continua a scorrere la pagina.
      --------------------------------------------------------- */
-  const space = $("[data-space]");
-  const track = $("[data-space-track]");
+  const strip = $("[data-space-strip]");
   const spaceBar = $("[data-space-bar]");
-  const G = { on: false, dist: 0, top: 0, shots: [] };
-  const mqDesk = window.matchMedia("(min-width: 901px)");
+  const prevBtn = $("[data-space-prev]");
+  const nextBtn = $("[data-space-next]");
+  if (strip) {
+    const shots = $$(".shot", strip);
+    const maxS = () => Math.max(0, strip.scrollWidth - strip.clientWidth);
+    const points = () => {
+      const pad0 = parseFloat(getComputedStyle(strip).paddingLeft) || 0;
+      return shots.map((s) => clamp(s.offsetLeft - pad0, 0, maxS()));
+    };
+    let ticking = false;
+    const sync = () => {
+      ticking = false;
+      const m = maxS();
+      const x = strip.scrollLeft;
+      if (spaceBar) spaceBar.style.transform = `scaleX(${m ? clamp(x / m) : 1})`;
+      if (prevBtn) prevBtn.disabled = x < 4;
+      if (nextBtn) nextBtn.disabled = x > m - 4;
+    };
+    strip.addEventListener("scroll", () => { if (!ticking) { ticking = true; requestAnimationFrame(sync); } }, { passive: true });
+    window.addEventListener("load", sync);
+    sync();
 
-  function spaceLayout() {
-    if (!space || !track) return;
-    G.on = mqDesk.matches && !reduceMotion;
-    if (!G.on) {
-      space.style.height = "";
-      track.style.transform = "";
-      return;
-    }
-    const vw = window.innerWidth;
-    const vh = $("[data-space-sticky]").clientHeight;
-    G.dist = Math.max(0, track.scrollWidth - vw);
-    space.style.height = vh + G.dist + "px";
-    G.top = space.offsetTop;
-    G.vh = vh;
-    G.shots = $$(".shot__frame img", track);
-  }
-  function spaceUpdate() {
-    if (!G.on) return;
-    const p = clamp(-space.getBoundingClientRect().top / Math.max(1, G.dist));
-    const x = -G.dist * p;
-    track.style.transform = `translate3d(${x}px,0,0)`;
-    if (spaceBar) spaceBar.style.transform = `scaleX(${p})`;
-    // leggera parallasse dentro le foto
-    const vw = window.innerWidth;
-    G.shots.forEach((img) => {
-      const r = img.parentElement.getBoundingClientRect();
-      const c = (r.left + r.width / 2 - vw / 2) / vw; // -1..1
-      img.style.setProperty("--px", `${c * -4}%`);
+    const go = (dir) => {
+      const pts = points();
+      const x = strip.scrollLeft;
+      let target = dir > 0 ? pts.find((v) => v > x + 8) : [...pts].reverse().find((v) => v < x - 8);
+      if (target === undefined) target = dir > 0 ? maxS() : 0;
+      strip.scrollTo({ left: target, behavior: reduceMotion ? "auto" : "smooth" });
+    };
+    prevBtn && prevBtn.addEventListener("click", () => go(-1));
+    nextBtn && nextBtn.addEventListener("click", () => go(1));
+
+    // trascinamento col mouse (su touch e trackpad lo scroll è già nativo)
+    let drag = null;
+    let dragTimer;
+    strip.addEventListener("pointerdown", (e) => {
+      if (e.pointerType !== "mouse" || e.button !== 0) return;
+      drag = { x0: e.clientX, sl: strip.scrollLeft, moved: false, lx: e.clientX, lt: performance.now(), v: 0 };
     });
+    window.addEventListener("pointermove", (e) => {
+      if (!drag) return;
+      const dx = e.clientX - drag.x0;
+      if (!drag.moved) {
+        if (Math.abs(dx) < 6) return;
+        drag.moved = true;
+        clearTimeout(dragTimer);
+        strip.classList.add("is-dragging");
+      }
+      const now = performance.now();
+      drag.v = lerp(drag.v, (e.clientX - drag.lx) / Math.max(1, now - drag.lt), 0.5);
+      drag.lx = e.clientX;
+      drag.lt = now;
+      strip.scrollLeft = drag.sl - dx;
+    });
+    const endDrag = () => {
+      if (!drag) return;
+      const d = drag;
+      drag = null;
+      if (!d.moved) return;
+      const pts = points();
+      const want = strip.scrollLeft - d.v * 260; // un po' di inerzia
+      const target = pts.reduce((a, b) => (Math.abs(b - want) < Math.abs(a - want) ? b : a), pts[0]);
+      strip.scrollTo({ left: target, behavior: "smooth" });
+      dragTimer = setTimeout(() => strip.classList.remove("is-dragging"), 700);
+    };
+    window.addEventListener("pointerup", endDrag);
+    window.addEventListener("pointercancel", endDrag);
   }
 
   /* ---------------------------------------------------------
      Anteprima locandina che segue il cursore (programma)
      --------------------------------------------------------- */
   const preview = $("[data-prog-preview]");
-  const P = { x: 0, y: 0, tx: 0, ty: 0, on: false, rot: 0 };
+  const P = { x: 0, y: 0, tx: 0, ty: 0, on: false, rot: 0, raf: 0 };
+  function previewFrame() {
+    P.raf = 0;
+    const dx = P.tx - P.x;
+    P.x = lerp(P.x, P.tx, 0.16);
+    P.y = lerp(P.y, P.ty, 0.16);
+    P.rot = lerp(P.rot, clamp(dx * 0.08, -12, 12), 0.12);
+    preview.style.transform = `translate3d(${P.x}px, ${P.y}px, 0) translate(-50%, -50%) rotate(${P.rot}deg) scale(${P.on ? 1 : 0.6})`;
+    if (Math.abs(P.tx - P.x) + Math.abs(P.ty - P.y) + Math.abs(P.rot) > 0.3) P.raf = requestAnimationFrame(previewFrame);
+  }
+  const previewLoop = () => { if (!P.raf) P.raf = requestAnimationFrame(previewFrame); };
   if (preview && finePointer && progEl) {
     const pimg = $("img", preview);
     progEl.addEventListener("pointermove", (e) => {
@@ -541,6 +701,7 @@
         P.on = true;
       } else P.on = false;
       preview.classList.toggle("is-on", P.on);
+      previewLoop();
     });
     progEl.addEventListener("pointerleave", () => { P.on = false; preview.classList.remove("is-on"); });
   }
@@ -567,70 +728,65 @@
   }
 
   /* ---------------------------------------------------------
-     Nav: sfondo pieno dopo l'hero
+     Nav: sfondo pieno dopo l'hero; sparisce scendendo e
+     ricompare solo salendo (con una soglia, così non tremola)
      --------------------------------------------------------- */
-  let lastY = window.scrollY;
+  const NAV = { lastY: Math.max(0, window.scrollY), acc: 0, hidden: false, heroEnd: 0, max: 0, tick: false };
+  function navMeasure() {
+    NAV.heroEnd = hero ? hero.offsetTop + hero.offsetHeight - window.innerHeight * 0.6 : 0;
+    NAV.max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+  }
+  function setNavHidden(h) {
+    if (h === NAV.hidden) return;
+    NAV.hidden = h;
+    nav.classList.toggle("is-hidden", h);
+  }
   function navUpdate() {
-    const y = window.scrollY;
-    const heroEnd = hero ? hero.offsetTop + hero.offsetHeight - window.innerHeight * 0.6 : 0;
-    nav.classList.toggle("is-solid", y > heroEnd);
-    // si nasconde scendendo, ricompare salendo (solo dopo l'hero)
-    if (!nav.classList.contains("menu-open")) {
-      nav.classList.toggle("is-hidden", y > heroEnd + 200 && y > lastY + 2);
-      if (y < lastY - 2) nav.classList.remove("is-hidden");
+    NAV.tick = false;
+    // niente valori fuori scala (rimbalzo elastico su iOS)
+    const y = clamp(window.scrollY, 0, NAV.max || Infinity);
+    const dy = y - NAV.lastY;
+    NAV.lastY = y;
+    nav.classList.toggle("is-solid", y > NAV.heroEnd);
+    if (nav.classList.contains("menu-open") || y < 80) {
+      NAV.acc = 0;
+      setNavHidden(false);
+      return;
     }
-    lastY = y;
+    if (!dy) return;
+    // accumula lo scorrimento nella stessa direzione; azzera solo a un
+    // cambio di direzione netto (i micro-sobbalzi di 1-2px non contano)
+    if (Math.abs(dy) >= 3 && (dy > 0) !== (NAV.acc > 0)) NAV.acc = 0;
+    NAV.acc += dy;
+    if (NAV.acc > 18) setNavHidden(true);
+    else if (NAV.acc < -28) setNavHidden(false);
   }
-
-  /* ---------------------------------------------------------
-     Ciclo principale
-     --------------------------------------------------------- */
-  let heroVisible = true;
-  if (hero) {
-    new IntersectionObserver(([en]) => (heroVisible = en.isIntersecting)).observe(hero);
-  }
-
-  function frame(t) {
-    if (hero && heroVisible) {
-      heroUpdate();
-      // luce del cursore
-      if (mouse.auto) {
-        mouse.tx = 0.5 + Math.sin(t * 0.00031) * 0.32;
-        mouse.ty = 0.48 + Math.sin(t * 0.00047 + 1.3) * 0.22;
-      }
-      mouse.x = lerp(mouse.x, mouse.tx, 0.07);
-      mouse.y = lerp(mouse.y, mouse.ty, 0.07);
-      H.reveal.style.setProperty("--mx", `${mouse.x * 100}%`);
-      H.reveal.style.setProperty("--my", `${mouse.y * 100}%`);
-      drawDust(t);
-    }
-    spaceUpdate();
-    if (preview && (P.on || preview.classList.contains("is-on"))) {
-      const dx = P.tx - P.x;
-      P.x = lerp(P.x, P.tx, 0.16);
-      P.y = lerp(P.y, P.ty, 0.16);
-      P.rot = lerp(P.rot, clamp(dx * 0.08, -12, 12), 0.12);
-      preview.style.transform = `translate3d(${P.x}px, ${P.y}px, 0) translate(-50%, -50%) rotate(${P.rot}deg) scale(${P.on ? 1 : 0.6})`;
-    }
-    requestAnimationFrame(frame);
-  }
+  const onScroll = () => {
+    if (!NAV.tick) { NAV.tick = true; requestAnimationFrame(navUpdate); }
+    heroLoop();
+  };
 
   function layoutAll() {
     tickerLayout();
     heroLayout();
-    spaceLayout();
     heroUpdate(true);
-    spaceUpdate();
+    if (L.ok && L.spotOn > 0.001) spotUpdate(0);
+    navMeasure();
     navUpdate();
   }
 
-  window.addEventListener("scroll", navUpdate, { passive: true });
+  window.addEventListener("scroll", onScroll, { passive: true });
+  // su telefono la barra degli indirizzi cambia l'altezza mentre si scorre:
+  // si ricalcola solo se cambia la larghezza o l'altezza in modo netto
   let rt;
+  let lastW = window.innerWidth, lastH = window.innerHeight;
   window.addEventListener("resize", () => {
+    const w = window.innerWidth, h = window.innerHeight;
+    if (!finePointer && w === lastW && Math.abs(h - lastH) < 160) { navMeasure(); return; }
+    lastW = w; lastH = h;
     clearTimeout(rt);
-    rt = setTimeout(layoutAll, 120);
+    rt = setTimeout(layoutAll, 150);
   });
-  mqDesk.addEventListener && mqDesk.addEventListener("change", layoutAll);
 
   // anno nel footer
   const yr = $("[data-year]");
@@ -646,7 +802,7 @@
       root.classList.add("is-intro");
       setTimeout(() => root.classList.remove("is-intro"), 2600);
     }
-    requestAnimationFrame(frame);
+    heroLoop();
   };
   const ready = document.fonts && document.fonts.ready ? Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 1200))]) : Promise.resolve();
   ready.then(() => requestAnimationFrame(start));

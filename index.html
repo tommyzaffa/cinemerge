@@ -27,7 +27,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:ital,wdth,wght@0,62..125,100..900;1,62..125,100..900&display=swap">
 
-  <link rel="preload" as="image" href="assets/img/sala-schermo-1600.webp" imagesrcset="assets/img/sala-schermo-1600.webp 1600w, assets/img/sala-schermo-2800.webp 2800w" imagesizes="(max-aspect-ratio: 1/1) 300vh, 140vw">
+  <link rel="preload" as="image" href="assets/img/sala-schermo-1600.webp" imagesrcset="assets/img/sala-schermo-1600.webp 1600w, assets/img/sala-schermo-2800.webp 2800w" imagesizes="(max-aspect-ratio: 1/1) 134vh, 120vw">
   <link rel="stylesheet" href="assets/css/style.css">
   <script>document.documentElement.className="js"+(matchMedia("(prefers-reduced-motion: reduce)").matches?"":" is-loading");</script>
 
@@ -95,53 +95,47 @@
 
   <main>
     <!-- ============ HERO ============ -->
+    <!-- Il "film" viola parte a schermo intero e, scorrendo, finisce proiettato
+         sullo schermo vero della sala (mappato sui 4 angoli reali della foto). -->
     <section class="hero" id="top" data-hero>
       <div class="hero__sticky" data-hero-sticky>
+        <img class="hero__photo" data-hero-photo
+             src="assets/img/sala-schermo-1600.webp"
+             srcset="assets/img/sala-schermo-1600.webp 1600w, assets/img/sala-schermo-2800.webp 2800w"
+             sizes="(max-aspect-ratio: 1/1) 134vh, 120vw" alt="" decoding="async" fetchpriority="high">
+        <img class="hero__beam" data-hero-beam src="assets/img/fascio.webp" alt="" decoding="async">
+        <canvas class="hero__dust" data-hero-dust aria-hidden="true"></canvas>
+        <img class="hero__glow" data-hero-glow src="assets/img/alone.webp" alt="" decoding="async">
+        <div class="hero__shade" data-hero-shade aria-hidden="true"></div>
 
-        <!-- la sala vera: lo schermo dove finisce il "film" -->
-        <div class="hero__room" data-hero-room aria-hidden="true">
-          <div class="hero__photo" data-hero-photo>
-            <img src="assets/img/sala-schermo-1600.webp"
-                 srcset="assets/img/sala-schermo-1600.webp 1600w, assets/img/sala-schermo-2800.webp 2800w"
-                 sizes="(max-aspect-ratio: 1/1) 300vh, 140vw" alt="" decoding="async" fetchpriority="high">
-            <svg class="hero__beam" viewBox="0 0 1000 750" preserveAspectRatio="none">
-              <defs>
-                <linearGradient id="beamGrad" x1="622" y1="111" x2="435" y2="323" gradientUnits="userSpaceOnUse">
-                  <stop offset="0" stop-color="#FFF4CC" stop-opacity=".55"/>
-                  <stop offset=".55" stop-color="#FFF4CC" stop-opacity=".16"/>
-                  <stop offset="1" stop-color="#FFF4CC" stop-opacity=".05"/>
-                </linearGradient>
-                <filter id="beamBlur" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="7"/></filter>
-              </defs>
-              <polygon points="616,106 628,114 578,407 292,407 292,240" fill="url(#beamGrad)" filter="url(#beamBlur)"/>
+        <!-- lo schermo (telo viola) e la luce del proiettore: prospettiva sui 4 angoli -->
+        <div class="hero__screen" data-hero-screen aria-hidden="true"></div>
+        <!-- grana e luce del cursore, ritagliate dentro lo schermo -->
+        <div class="screen__clip" data-hero-clip aria-hidden="true">
+          <div class="screen__view" data-hero-view>
+            <div class="spot" data-spot><img class="spot__img" data-spot-img src="assets/img/poltrone-duotone.webp" alt="" decoding="async"></div>
+            <div class="film__grain"></div>
+            <div class="film__flash"></div>
+          </div>
+        </div>
+        <div class="film__inner" data-hero-inner>
+          <h1 class="film__logo">
+            <span class="sr-only">CINEMERGE</span>
+            <svg viewBox="0 0 1232 158" aria-hidden="true">
+              <use class="lg-cine" href="#lg-cine"/>
+              <use class="lg-merge" href="#lg-merge"/>
             </svg>
-            <canvas class="hero__dust" data-hero-dust></canvas>
-          </div>
-          <div class="hero__shade"></div>
+          </h1>
+          <p class="film__tag" data-hero-tag>Ogni lunedì un film. <em>E qualcosa in più.</em></p>
+        </div>
+        <div class="screen__fx" data-hero-fx aria-hidden="true"><img src="assets/img/schermo-luce.webp" alt="" decoding="async"></div>
+
+        <div class="film__hud" data-hero-hud>
+          <span class="film__where">Cine…ma · Gordola</span>
+          <span class="film__cue"><i aria-hidden="true"></i>Scorri ed entra in sala</span>
+          <a class="film__next" href="#prossimo" data-hero-next>Prossimo film</a>
         </div>
 
-        <!-- il "film": viola pieno, si rimpicciolisce fino allo schermo -->
-        <div class="hero__film" data-hero-film>
-          <div class="film__reveal" data-hero-reveal aria-hidden="true"></div>
-          <div class="film__inner" data-hero-inner>
-            <h1 class="film__logo">
-              <span class="sr-only">CINEMERGE</span>
-              <svg viewBox="0 0 1232 158" aria-hidden="true">
-                <use class="lg-cine" href="#lg-cine"/>
-                <use class="lg-merge" href="#lg-merge"/>
-              </svg>
-            </h1>
-            <p class="film__tag" data-hero-fade>Ogni lunedì un film. <em>E qualcosa in più.</em></p>
-          </div>
-          <div class="film__hud" data-hero-fade>
-            <span class="film__where">Cine…ma · Gordola</span>
-            <span class="film__cue"><i aria-hidden="true"></i>Scorri ed entra in sala</span>
-            <a class="film__next" href="#prossimo" data-hero-next>Prossimo film</a>
-          </div>
-          <div class="film__grain" aria-hidden="true"></div>
-        </div>
-
-        <!-- a sala svelata -->
         <div class="hero__caption" data-hero-caption>
           <p class="hero__claim">Il cinema <span>più piccolo</span> della Svizzera.</p>
           <ul class="hero__facts">
@@ -199,43 +193,43 @@
     <div class="prog-preview" data-prog-preview aria-hidden="true"><img alt=""></div>
 
     <!-- ============ LO SPAZIO ============ -->
-    <section class="space" id="spazio" aria-labelledby="space-title" data-space>
-      <div class="space__sticky" data-space-sticky>
-        <div class="space__rail" data-space-track>
-          <header class="space__head">
-            <p class="label">Lo spazio</p>
-            <h2 class="space__title" id="space-title">Piccolo.<br>Per davvero.</h2>
-            <p class="space__text">Poltrone da cinema vero, velluto rosso, un proiettore appeso al soffitto. Di là il bar, con i vecchi proiettori sugli scaffali e il caffè sempre pronto. Siamo in pochi: ci si siede vicini.</p>
-          </header>
-          <div class="space__strip">
-          <figure class="shot shot--a">
-            <div class="shot__frame"><img src="assets/img/spazio/sala-1600.webp" srcset="assets/img/spazio/sala-800.webp 800w, assets/img/spazio/sala-1600.webp 1600w" sizes="(max-width: 800px) 85vw, 60vw" alt="La sala: poltrone blu su gradini, tende di velluto rosso" loading="lazy" decoding="async"></div>
-            <figcaption><span>01</span>La sala</figcaption>
-          </figure>
-          <figure class="shot shot--b">
-            <div class="shot__frame"><img src="assets/img/spazio/schermo-1600.webp" srcset="assets/img/spazio/schermo-800.webp 800w, assets/img/spazio/schermo-1600.webp 1600w" sizes="(max-width: 800px) 85vw, 45vw" alt="Lo schermo e il proiettore, con l'entrata a vetri sulla destra" loading="lazy" decoding="async"></div>
-            <figcaption><span>02</span>Lo schermo</figcaption>
-          </figure>
-          <figure class="shot shot--c">
-            <div class="shot__frame"><img src="assets/img/spazio/poltrone-1600.webp" srcset="assets/img/spazio/poltrone-800.webp 800w, assets/img/spazio/poltrone-1600.webp 1600w" sizes="(max-width: 800px) 85vw, 40vw" alt="Le poltrone di velluto blu da vicino" loading="lazy" decoding="async"></div>
-            <figcaption><span>03</span>Le poltrone</figcaption>
-          </figure>
-          <figure class="shot shot--a">
-            <div class="shot__frame"><img src="assets/img/spazio/bar-1600.webp" srcset="assets/img/spazio/bar-800.webp 800w, assets/img/spazio/bar-1600.webp 1600w" sizes="(max-width: 800px) 85vw, 60vw" alt="Il bancone del bar, con vecchi proiettori e locandine sopra la cucina" loading="lazy" decoding="async"></div>
-            <figcaption><span>04</span>Il bar</figcaption>
-          </figure>
-          <figure class="shot shot--b">
-            <div class="shot__frame"><img src="assets/img/spazio/atrio-1600.webp" srcset="assets/img/spazio/atrio-800.webp 800w, assets/img/spazio/atrio-1600.webp 1600w" sizes="(max-width: 800px) 85vw, 45vw" alt="L'atrio con i tavoli dell'aperitivo e la parete di DVD" loading="lazy" decoding="async"></div>
-            <figcaption><span>05</span>L'atrio</figcaption>
-          </figure>
-          <figure class="shot shot--c">
-            <div class="shot__frame"><img src="assets/img/spazio/entrata-1600.webp" srcset="assets/img/spazio/entrata-800.webp 800w, assets/img/spazio/entrata-1600.webp 1600w" sizes="(max-width: 800px) 85vw, 40vw" alt="L'entrata esterna del Cine…ma, con le vetrine" loading="lazy" decoding="async"></div>
-            <figcaption><span>06</span>L'entrata</figcaption>
-          </figure>
-          </div>
+    <section class="space" id="spazio" aria-labelledby="space-title">
+      <div class="wrap space__head">
+        <p class="label" data-reveal>Lo spazio</p>
+        <h2 class="space__title" id="space-title" data-reveal>Piccolo.<br>Per davvero.</h2>
+        <p class="space__text" data-reveal>Poltrone da cinema vero, velluto rosso, un proiettore appeso al soffitto. Di là il bar, con i vecchi proiettori sugli scaffali e il caffè sempre pronto. Siamo in pochi: ci si siede vicini.</p>
+        <div class="space__nav" data-reveal>
+          <button type="button" class="space__arrow" data-space-prev aria-label="Foto precedenti">←</button>
+          <button type="button" class="space__arrow" data-space-next aria-label="Foto successive">→</button>
         </div>
-        <div class="space__progress" aria-hidden="true"><i data-space-bar></i></div>
       </div>
+      <div class="space__strip" data-space-strip tabindex="0" aria-label="Galleria: scorri in orizzontale">
+        <figure class="shot shot--a">
+          <div class="shot__frame"><img src="assets/img/spazio/sala-1600.webp" srcset="assets/img/spazio/sala-800.webp 800w, assets/img/spazio/sala-1600.webp 1600w" sizes="(max-width: 900px) 85vw, 60vw" alt="La sala: poltrone blu su gradini, tende di velluto rosso" loading="lazy" decoding="async" draggable="false"></div>
+          <figcaption><span>01</span>La sala</figcaption>
+        </figure>
+        <figure class="shot shot--b">
+          <div class="shot__frame"><img src="assets/img/spazio/schermo-1600.webp" srcset="assets/img/spazio/schermo-800.webp 800w, assets/img/spazio/schermo-1600.webp 1600w" sizes="(max-width: 900px) 85vw, 45vw" alt="Lo schermo e il proiettore, con l'entrata a vetri sulla destra" loading="lazy" decoding="async" draggable="false"></div>
+          <figcaption><span>02</span>Lo schermo</figcaption>
+        </figure>
+        <figure class="shot shot--c">
+          <div class="shot__frame"><img src="assets/img/spazio/poltrone-1600.webp" srcset="assets/img/spazio/poltrone-800.webp 800w, assets/img/spazio/poltrone-1600.webp 1600w" sizes="(max-width: 900px) 70vw, 35vw" alt="Le poltrone di velluto blu da vicino" loading="lazy" decoding="async" draggable="false"></div>
+          <figcaption><span>03</span>Le poltrone</figcaption>
+        </figure>
+        <figure class="shot shot--a">
+          <div class="shot__frame"><img src="assets/img/spazio/bar-1600.webp" srcset="assets/img/spazio/bar-800.webp 800w, assets/img/spazio/bar-1600.webp 1600w" sizes="(max-width: 900px) 85vw, 60vw" alt="Il bancone del bar, con vecchi proiettori e locandine sopra la cucina" loading="lazy" decoding="async" draggable="false"></div>
+          <figcaption><span>04</span>Il bar</figcaption>
+        </figure>
+        <figure class="shot shot--b">
+          <div class="shot__frame"><img src="assets/img/spazio/atrio-1600.webp" srcset="assets/img/spazio/atrio-800.webp 800w, assets/img/spazio/atrio-1600.webp 1600w" sizes="(max-width: 900px) 85vw, 45vw" alt="L'atrio con i tavoli dell'aperitivo e la parete di DVD" loading="lazy" decoding="async" draggable="false"></div>
+          <figcaption><span>05</span>L'atrio</figcaption>
+        </figure>
+        <figure class="shot shot--c">
+          <div class="shot__frame"><img src="assets/img/spazio/entrata-1600.webp" srcset="assets/img/spazio/entrata-800.webp 800w, assets/img/spazio/entrata-1600.webp 1600w" sizes="(max-width: 900px) 70vw, 35vw" alt="L'entrata esterna del Cine…ma, con le vetrine" loading="lazy" decoding="async" draggable="false"></div>
+          <figcaption><span>06</span>L'entrata</figcaption>
+        </figure>
+      </div>
+      <div class="wrap"><div class="space__progress" aria-hidden="true"><i data-space-bar></i></div></div>
     </section>
 
     <!-- ============ DOVE ============ -->
