@@ -3,3 +3,5 @@
 /img/
 /img brand/
 /.claude/
+# grafiche social: restano in locale, non vanno sul sito
+/social/
