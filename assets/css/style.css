@@ -957,15 +957,6 @@ ul, ol { padding: 0; list-style: none; }
 .where__info { grid-area: info; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.6rem; align-content: start; }
 .where__title { font-size: clamp(2.6rem, .8rem + 3.9vw, 5.4rem); }
 .where__address { font-style: normal; font-size: var(--fs-lead); line-height: 1.35; font-weight: 500; }
-/* il logo del Cine…ma su una targa scura, come il cartello all'entrata */
-.where__sign {
-  justify-self: start;
-  padding: clamp(1.1rem, 2vw, 1.5rem) clamp(1.3rem, 2.4vw, 1.9rem);
-  background: var(--notte);
-  border-radius: 6px;
-  line-height: 0;
-}
-.where__sign img { width: clamp(12.5rem, 9rem + 9vw, 17.5rem); height: auto; }
 .where__ways { display: grid; gap: 0; border-top: 2px solid var(--viola); }
 .where__ways div { display: grid; grid-template-columns: 8.5rem 1fr; gap: 1rem; padding: 1rem 0; border-bottom: 2px solid var(--viola); }
 .where__ways dt { font-size: .75rem; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; padding-top: .25rem; }
@@ -1036,6 +1027,19 @@ ul, ol { padding: 0; list-style: none; }
 .foot__cols p { line-height: 1.5; }
 .foot__cols a { text-underline-offset: .2em; }
 .foot__cols a:hover { color: var(--giallo); }
+
+/* con il supporto di: Merge (come nella sua testata) e il Cine…ma */
+.foot__support { display: flex; flex-wrap: wrap; align-items: center; gap: 1.4rem 2.4rem; padding-top: .3rem; }
+.foot__merge { display: inline-flex; align-items: center; gap: .85rem; font-weight: 700; line-height: 1.2; text-decoration: none; }
+.foot__merge img {
+  width: 4rem;
+  height: 4rem;
+  border: 1.5px solid rgba(255, 248, 235, .5);
+  border-radius: 1.1rem;
+  transition: border-color .4s;
+}
+.foot__merge:hover img { border-color: var(--giallo); }
+.foot__cinema { width: 10.5rem; height: auto; }
 
 .foot__logo { margin-top: clamp(3.5rem, 8vw, 7rem); color: var(--giallo); line-height: 0; }
 .foot__logo svg { width: 100%; height: auto; fill: currentColor; overflow: visible; }
