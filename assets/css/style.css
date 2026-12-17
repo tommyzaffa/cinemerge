@@ -957,6 +957,15 @@ ul, ol { padding: 0; list-style: none; }
 .where__info { grid-area: info; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.6rem; align-content: start; }
 .where__title { font-size: clamp(2.6rem, .8rem + 3.9vw, 5.4rem); }
 .where__address { font-style: normal; font-size: var(--fs-lead); line-height: 1.35; font-weight: 500; }
+/* il logo del Cine…ma su una targa scura, come il cartello all'entrata */
+.where__sign {
+  justify-self: start;
+  padding: clamp(1.1rem, 2vw, 1.5rem) clamp(1.3rem, 2.4vw, 1.9rem);
+  background: var(--notte);
+  border-radius: 6px;
+  line-height: 0;
+}
+.where__sign img { width: clamp(12.5rem, 9rem + 9vw, 17.5rem); height: auto; }
 .where__ways { display: grid; gap: 0; border-top: 2px solid var(--viola); }
 .where__ways div { display: grid; grid-template-columns: 8.5rem 1fr; gap: 1rem; padding: 1rem 0; border-bottom: 2px solid var(--viola); }
 .where__ways dt { font-size: .75rem; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; padding-top: .25rem; }
